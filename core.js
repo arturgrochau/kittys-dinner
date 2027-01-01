@@ -98,9 +98,12 @@ export function cities(book) {
   for (const { city } of book.places) if (city) count.set(city, (count.get(city) ?? 0) + 1);
   return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt')).map(c => c[0]);
 }
-/** scope: null, {city} or {folder}. */
+/** scope: null, {favourite}, {city} or {folder}. */
 export const within = (book, scope) => !scope ? book.places
-  : book.places.filter(p => ('city' in scope ? p.city === scope.city : p.folders.includes(scope.folder)));
+  : book.places.filter(p => ('favourite' in scope ? p.favourite : 'city' in scope ? p.city === scope.city : p.folders.includes(scope.folder)));
+
+/** A chosen city or folder can lose its last place. Then everything is shown again. */
+export const still = (book, scope) => (!scope || scope.favourite || book.folders.includes(scope.folder) || book.places.some(p => p.city && p.city === scope.city) ? scope : null);
 
 export function listed(places, { query = '', show = 'all', order = 'recent' } = {}) {
   const wanted = fold(query);

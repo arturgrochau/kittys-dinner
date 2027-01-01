@@ -8,7 +8,7 @@ const quiet = m => setTimeout(() => m.getContainer().querySelector('.maplibregl-
 
 const shape = places => ({ type: 'FeatureCollection', features: places.map(p => ({ type: 'Feature',
   geometry: { type: 'Point', coordinates: [p.longitude, p.latitude] },
-  properties: { id: p.id, name: p.name, score: average(p, 'food') ?? 0, label: average(p, 'food') === null ? (done(p, 'visit') || done(p, 'order') ? '✓' : '♥') : score(average(p, 'food')) } })) });
+  properties: { id: p.id, name: p.name, score: average(p, 'food') ?? 0, label: average(p, 'food') === null ? (p.favourite ? '♥' : done(p, 'visit') || done(p, 'order') ? '✓' : '') : score(average(p, 'food')) } })) });
 
 export function open(box, onPick) {
   // Without internet the first time there is no map. The next visit tries again, at the same spot.

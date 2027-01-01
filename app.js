@@ -45,18 +45,19 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const chip = (label, name, value) => h`<button class="chip" data-do="scope" data-scope="${JSON.stringify(value)}" aria-pressed="${same(ui.scope[ui.tab], value)}">${name && icon(name)}${label}</button>`;
 function chips(editable) {
   const now = ui.scope[ui.tab], { folders } = store.book;
-  return h`<div class="chips">${chip('Todos', null, null)}${folders.map(folder => [chip(folder, 'folder', { folder }),
+  return h`<div class="chips">${chip('Todos', null, null)}${(editable || store.book.places.some(p => p.favourite)) && chip('Favoritos', 'heart', { favourite: true })}${folders.map(folder => [chip(folder, 'folder', { folder }),
     editable && now?.folder === folder && h`<button class="chip soft" data-do="folderMenu" aria-label="Opções da pasta">${icon('more')}</button>`])}
     ${editable && h`<button class="chip soft" data-do="newFolder" aria-label="Nova pasta">${icon('folder')}+</button>`}${c.cities(store.book).map(city => chip(city, 'pin', { city }))}</div>`;
 }
 const photo = (name, big) => h`<button class="thumb ${big && 'big'}" data-do="photo" data-name="${name}" aria-label="Abrir foto"><img data-photo="${name}" alt=""></button>`;
 const empty = words => h`<div class="empty">${bow(76)}<p>${words}</p></div>`;
-const title = p => h`<strong>${p.name}${p.favourite && icon('crown', 'fav')}</strong>${(p.address || p.city) && h`<small class="cut">${p.address || p.city}</small>`}`;
+const title = (p, marked = true) => h`<strong>${p.name}${marked && p.favourite && icon('heart', 'fav')}</strong>${(p.address || p.city) && h`<small class="cut">${p.address || p.city}</small>`}`;
+const heart = p => h`<button class="love" data-do="favourite" data-id="${p.id}" aria-pressed="${p.favourite}" aria-label="Favorito: ${p.name}">${icon('heart')}</button>`;
 function row(p) {
   const tip = p.tips.find(t => t.kind !== 'note'), food = c.average(p, 'food');
-  return h`<button class="row" data-do="open" data-id="${p.id}"><span class="grow">${title(p)}
+  return h`<div class="row" data-do="open" data-id="${p.id}"><button class="grow">${title(p, false)}
     ${tip ? h`<span class="cut tip">${icon(c.TIPS[tip.kind].icon, tip.kind)}${tip.text}</span>` : p.note && h`<span class="two">${p.note}</span>`}
-    ${!c.isNew(p) && h`<span class="tags">${Object.keys(c.KINDS).filter(k => c.done(p, k)).map(tag)}</span>`}</span>${food !== null && rate(food)}${icon('next', 'faint')}</button>`;
+    ${!c.isNew(p) && h`<span class="tags">${food !== null && h`<span class="tag mark">Nota ${c.score(food)}</span>`}${Object.keys(c.KINDS).filter(k => c.done(p, k)).map(tag)}</span>`}</button>${heart(p)}</div>`;
 }
 const head = (name, left, right) => h`<header><div>${left}</div><h1>${name}</h1><div>${right}</div></header>`;
 const round = (act, name, label) => h`<button class="round" data-do="${act}" aria-label="${label}">${icon(name)}</button>`;
@@ -68,7 +69,7 @@ function rows() {
   // A search that finds nothing in the chosen city looks everywhere.
   if (!found.length && ui.query.trim()) found = c.listed(book.places, { ...options, show: 'all' });
   if (!book.places.length) return h`${empty('Sua lista ainda está vazia.')}<button class="main" data-do="restore">Abrir meu backup</button><button class="main second" data-do="add">Adicionar um restaurante</button>`;
-  if (!found.length) return empty('Nada por aqui.');
+  if (!found.length) return empty(scope?.favourite && !ui.query.trim() && ui.show === 'all' ? 'Toque no coração de um restaurante e ele aparece aqui.' : 'Nada por aqui.');
   if (!ui.byCity || scope || ui.query.trim()) return h`<section class="list">${found.map(row)}</section>`;
   return [...c.cities(book), ''].map(city => [city, found.filter(p => p.city === city)]).filter(([, l]) => l.length)
     .map(([city, l]) => h`<h2>${city || 'Sem cidade'} (${l.length})</h2><section class="list">${l.map(row)}</section>`);
@@ -112,7 +113,7 @@ function record(p, kind, titled) {
 }
 function placePage(p) {
   const site = c.link(p.website);
-  return h`${head(p.name, round('back', 'back', 'Voltar'), h`<button class="round ${p.favourite && 'on'}" data-do="favourite" aria-pressed="${p.favourite}" aria-label="Favorito">${icon('crown', p.favourite ? '' : 'hollow')}</button>${round('placeMenu', 'more', 'Mais')}`)}
+  return h`${head(p.name, round('back', 'back', 'Voltar'), h`<button class="round love" data-do="favourite" data-id="${p.id}" aria-pressed="${p.favourite}" aria-label="Favorito">${icon('heart')}</button>${round('placeMenu', 'more', 'Mais')}`)}
     <div class="pair">${[['visit', 'Já fui'], ['order', 'Já pedi']].map(([k, label]) => h`<button class="tick" data-do="tick" data-kind="${k}" aria-pressed="${c.done(p, k)}"><i>${icon('check')}</i>${label}</button>`)}</div>
     <section class="card"><div class="line"><h3>Anotações</h3>${bow(32)}</div>${p.note && h`<p class="pre">${p.note}</p>`}
       ${Object.entries(c.TIPS).map(([k, t]) => { const some = p.tips.filter(x => x.kind === k); return some.length > 0 && h`<h4>${t.label}</h4>${some.map(x => h`<button class="jot" data-do="tip" data-tip="${x.id}">${icon(t.icon, k)}<span class="pre">${x.text}</span></button>`)}`; })}
@@ -129,6 +130,7 @@ let small, lastKey;
 function render() {
   const key = ui.open ?? ui.tab, view = $('#view'), onMap = ui.tab === 'map' && !ui.open;
   if (ui.open && !store.place(ui.open)) ui.open = null;
+  for (const k of Object.keys(ui.scope)) ui.scope[k] = c.still(store.book, ui.scope[k]);
   if (lastKey) scrolls[lastKey] = scrollY;
   const p = ui.open && store.place(ui.open);
   small?.remove(); small = null;
@@ -376,7 +378,8 @@ async function photon(path, more) {
   return (await answer.json()).features.map(c.fromMap);
 }
 function searchMap(q) {
-  const near = store.book.places.findLast(p => p.latitude !== null), more = new URLSearchParams({ q, limit: 12 });
+  const city = ui.scope.places?.city ?? ui.scope.map?.city ?? c.cities(store.book)[0];
+  const near = store.book.places.find(p => p.latitude !== null && p.city === city), more = new URLSearchParams({ q, limit: 12 });
   if (near) { more.set('lat', near.latitude.toFixed(1)); more.set('lon', near.longitude.toFixed(1)); }
   for (const kind of ['restaurant', 'cafe', 'bar', 'pub', 'fast_food', 'ice_cream', 'food_court']) more.append('osm_tag', `amenity:${kind}`);
   more.append('osm_tag', 'shop:bakery'); more.append('osm_tag', 'shop:pastry');
@@ -387,7 +390,7 @@ const locate = q => photon('api', { q, limit: 1 }).then(l => l[0] ?? null, () =>
 // ---- Help
 const help = () => sheet({ name: 'Como funciona', draw: () => h`
   <section class="card"><h3>Anotar</h3><p>Toque em um restaurante e em <b>Novo registro</b>. Marque presencial, delivery ou os dois e dê os corações.</p><p>Em <b>Anotações</b>, guarde o que pedir e o que não pedir.</p></section>
-  <section class="card"><h3>Encontrar</h3><p>Em <b>Lugares</b>, filtre por cidade, pasta ou tipo. O <b>Mapa</b> mostra os pinos, e <b>Comparar</b> mostra os melhores.</p><p>Para um lugar novo, toque em <b>+</b>. Se a busca não achar, adicione só pelo nome.</p></section>
+  <section class="card"><h3>Encontrar</h3><p>Toque no <b>coração</b> de um restaurante para guardar nos <b>Favoritos</b>.</p><p>Em <b>Lugares</b>, filtre por cidade, pasta ou tipo. O <b>Mapa</b> mostra os pinos, e <b>Comparar</b> mostra os melhores.</p><p>Para um lugar novo, toque em <b>+</b>. Se a busca não achar, adicione só pelo nome.</p></section>
   <section class="card"><h3>Sem internet</h3><p>A lista, as notas e as fotos abrem sempre. Só a busca e as partes novas do mapa precisam de internet.</p></section>
   <section class="card"><div class="line"><h3>Backup</h3>${bow(32)}</div><p>Sua lista fica só neste celular. <b>Se você apagar o ícone, ela some.</b></p><p>Quando aparecer o aviso amarelo, toque em <b>Fazer agora</b>, <b>Guardar</b>, <b>Salvar em Arquivos</b> e <b>iCloud Drive</b>.</p></section>
   <section class="card"><h3>Celular novo</h3><p>Abra este endereço no Safari e siga os passos da página. Depois toque em <b>Abrir meu backup</b>.</p><p class="pre pink">${location.origin + location.pathname}</p></section>` });
@@ -427,7 +430,12 @@ function openPlace(id) {
   if (ui.open !== id) history.pushState({ open: id }, '');
   ui.open = id; render();
 }
-addEventListener('popstate', e => { ui.open = e.state?.open ?? null; render(); });
+addEventListener('popstate', e => {
+  // Going back while a page to write in is open closes that page, asking first when something was typed.
+  const top = [...document.querySelectorAll('dialog[open]')].at(-1);
+  if (top) { history.pushState({ open: ui.open }, ''); return top.dispatchEvent(new Event('cancel', { cancelable: true })); }
+  ui.open = e.state?.open ?? null; render();
+});
 
 const acts = {
   tab(b) { if (ui.open) { ui.open = null; history.replaceState(null, ''); } else if (ui.tab === b.dataset.tab) return scrollTo({ top: 0, behavior: 'smooth' }); ui.tab = b.dataset.tab; ui.pinning = false; render(); },
@@ -466,7 +474,15 @@ const acts = {
     pickSheet('Qual restaurante?', { pick: async id => { setTimeout(() => recordSheet(store.place(id))); } });
   },
   meal(b) { const p = store.place(b.dataset.id); recordSheet(p, p.meals.find(m => m.id === b.dataset.meal)); },
-  favourite() { change(store.edit(ui.open, p => { p.favourite = !p.favourite; })); },
+  async favourite(b) {
+    const { id } = b.dataset;
+    if (!(await store.edit(id, p => { p.favourite = !p.favourite; }).then(() => true, failed))) return;
+    keep('changed', 'yes');
+    if (ui.scope[ui.tab]?.favourite && !ui.open) return render();
+    // Only the heart changes, so the list stays exactly where it is.
+    b.setAttribute('aria-pressed', store.place(id).favourite);
+    if (ui.tab === 'places' && !ui.open && !$('.chips [data-scope*=favourite]')) render();
+  },
   tick(b) {
     const { kind } = b.dataset;
     if (c.has(store.place(ui.open), kind)) return say(`Já tem um registro de ${c.KINDS[kind].label.toLowerCase()} aqui.`);
@@ -507,6 +523,8 @@ const fill = folder => pickSheet(folder, { many: folder, pick: id => flip(id, fo
 
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !e.target.closest('dialog')) acts[b.dataset.do]?.(b); });
 document.addEventListener('input', e => { if (e.target.id === 'query') { ui.query = e.target.value; $('#rows').innerHTML = String(rows()); } });
+// The search key puts the keyboard away.
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.type === 'search') e.target.blur(); });
 const greet = () => { const el = $('#hello'); if (el) el.textContent = `${c.hello()}, Kitty!`; };
 setInterval(greet, 20000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) greet(); });
