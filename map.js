@@ -2,7 +2,7 @@ import * as gl from './vendor/maplibre-gl.mjs';
 import { average, done, score } from './core.js';
 
 gl.setWorkerUrl(new URL('vendor/maplibre-gl-worker.mjs', import.meta.url).href);
-let map, ready, stale, view = { center: [-46.65, -23.56], zoom: 11 }, pins = [];
+let map, ready, stale, view = { center: [-46.65, -23.56], zoom: 11 }, pins = [], chosen = null;
 // The map's credits stay open for a moment, then fold into their button.
 const quiet = m => setTimeout(() => m.getContainer().querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show'), 5000);
 
@@ -34,12 +34,19 @@ export function open(box, onPick) {
     map.addLayer({ id: 'one-name', type: 'symbol', source: 'pins', filter: one, minzoom: 13.5,
       layout: { 'text-font': ['Noto Sans Bold'], 'text-field': ['get', 'name'], 'text-size': 12, 'text-offset': [0, 1.7], 'text-anchor': 'top', 'text-max-width': 9 },
       paint: { 'text-color': '#4f2340', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
+    // The chosen one is drawn apart: never inside a group, always on top, dark, larger and with its name.
+    map.addSource('chosen', { type: 'geojson', data: shape(chosen ? [chosen] : []) });
+    map.addLayer({ id: 'chosen-glow', type: 'circle', source: 'chosen', paint: { 'circle-radius': 38, 'circle-color': '#c93a7e', 'circle-opacity': 0.25 } });
+    map.addLayer({ id: 'chosen', type: 'circle', source: 'chosen', paint: { 'circle-radius': 23, 'circle-color': '#4f2340', 'circle-stroke-width': 4, 'circle-stroke-color': '#fff' } });
+    map.addLayer({ id: 'chosen-score', type: 'symbol', source: 'chosen', layout: { ...font, 'text-field': ['case', ['==', ['get', 'label'], ''], '♥', ['get', 'label']], 'text-size': 16 }, paint: { 'text-color': '#fff' } });
+    map.addLayer({ id: 'chosen-name', type: 'symbol', source: 'chosen', layout: { ...font, 'text-field': ['get', 'name'], 'text-size': 15, 'text-offset': [0, 2], 'text-anchor': 'top', 'text-max-width': 10 },
+      paint: { 'text-color': '#4f2340', 'text-halo-color': '#fff', 'text-halo-width': 2.5 } });
     map.on('click', async e => {
       // A finger is wider than a pin.
       const near = [[e.point.x - 10, e.point.y - 10], [e.point.x + 10, e.point.y + 10]];
-      const [hit] = map.queryRenderedFeatures(near, { layers: ['groups', 'one'] });
+      const [hit] = map.queryRenderedFeatures(near, { layers: ['chosen', 'groups', 'one'] });
       if (!hit) return onPick(null);
-      if (hit.properties.id) return onPick(hit.properties.id);
+      if (hit.properties.id) { map.easeTo({ center: hit.geometry.coordinates, duration: 350 }); return onPick(hit.properties.id); }
       map.easeTo({ center: hit.geometry.coordinates, zoom: await map.getSource('pins').getClusterExpansionZoom(hit.properties.cluster_id) + 0.3 });
     });
     quiet(map);
@@ -48,7 +55,18 @@ export function open(box, onPick) {
   });
   return ready;
 }
-export function show(places) { pins = places.filter(p => p.latitude !== null); map?.getSource('pins')?.setData(shape(pins)); }
+export function show(places, pick) {
+  chosen = pick;
+  pins = places.filter(p => p.latitude !== null && p.id !== pick?.id);
+  map?.getSource('pins')?.setData(shape(pins));
+  map?.getSource('chosen')?.setData(shape(chosen ? [chosen] : []));
+}
+/** Goes to one restaurant. Another city is a jump, the same one a short slide. */
+export function go(p) {
+  const to = { center: [p.longitude, p.latitude], zoom: Math.max(map.getZoom(), 15) }, at = map.getCenter();
+  // A little above the middle, clear of the card below.
+  map.easeTo({ ...to, offset: [0, -40], duration: Math.hypot(at.lng - p.longitude, at.lat - p.latitude) > 0.5 ? 0 : 600 });
+}
 export function fit(places) {
   const at = places.filter(p => p.latitude !== null);
   if (!map || !at.length) return;

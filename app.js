@@ -20,10 +20,13 @@ const paths = {
   folder: '<path d="M3 6.500A1.500 1.500 0 014.500 5H9l2 2.500h8.500A1.500 1.500 0 0121 9v9.500a1.500 1.500 0 01-1.500 1.500h-15A1.500 1.500 0 013 18.500z"/>',
   camera: '<path d="M4 7h3.500L9 5h6l1.500 2H20a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V8a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.200" fill="#fff"/>',
   go: '<path d="M21 3L3 10.500l7.500 3L13.500 21z"/>', star: '<path d="M12 3l2.700 5.800 6.300.800-4.600 4.300 1.200 6.200L12 17l-5.600 3.100 1.200-6.200L3 9.600l6.300-.800z"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500" fill="none" stroke-width="2.800"/>',
+  find: '<circle cx="10.500" cy="10.500" r="6.500" fill="none" stroke-width="2.200"/><path d="M15.500 15.500L21 21" fill="none" stroke-width="2.200"/>',
   web: '<circle cx="12" cy="12" r="9" fill="none"/><path d="M3 12h18M12 3c5 5.500 5 12.500 0 18M12 3c-5 5.500-5 12.500 0 18" fill="none"/>',
 };
 const icon = (name, cls = '') => new Page(`<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${paths[name]}</svg>`);
 const bow = width => new Page(`<svg class="bow" width="${width}" viewBox="0 0 100 80" aria-hidden="true"><g fill="#f59ac1"><path d="M48 35C44 51 41 67 35 78L28 69 17 72C27 61 38 48 46 32z"/><path d="M52 35C56 51 59 67 65 78L72 69 83 72C73 61 62 48 54 32z"/><path d="M50 30C40 14 20 0 8 4-3 8-3 50 8 54 20 59 40 46 50 30z"/><path d="M50 30C60 14 80 0 92 4 103 8 103 50 92 54 80 59 60 46 50 30z"/></g><rect x="42" y="20" width="16" height="22" rx="7" fill="#c93a7e"/></svg>`);
+
+const RELEASE = '01/01/2027 13:05';
 
 // ---- What is on the screen
 const saved = key => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -111,17 +114,21 @@ function record(p, kind, titled) {
     ${m.price !== null && h`<span>${m.price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>`}${m.dishes && h`<span class="pre">${m.dishes}</span>`}${m.note && h`<small class="pre">${m.note}</small>`}</button>
     ${m.photos.length > 0 && h`<div class="photos">${m.photos.map(n => photo(n))}</div>`}</div>`)}</section>`;
 }
+/** Hearts to tap right here. They belong to the newest presencial and the newest delivery. */
+const marks = p => h`<section class="card form marks"><div class="line"><h3>Sua nota</h3>${bow(32)}</div>${Object.entries(c.KINDS).map(([kind, k]) => { const [m] = c.meals(p, kind);
+  return h`<div><div class="tags">${tag(kind)}</div>${[['food', 'Comida'], ['service', k.service]].map(([aspect, label]) => h`<div class="hearts" role="group" aria-label="${k.label}, ${label}"><span>${label}</span>${[1, 2, 3, 4, 5].map(n =>
+    h`<button data-do="mark" data-kind="${kind}" data-aspect="${aspect}" data-n="${n}" aria-label="${k.label}, ${label}: ${n} de 5" aria-pressed="${m?.[aspect] === n}">${icon('heart', n <= (m?.[aspect] ?? 0) ? 'top' : 'hollow')}</button>`)}</div>`)}</div>`; })}</section>`;
 function placePage(p) {
   const site = c.link(p.website);
   return h`${head(p.name, round('back', 'back', 'Voltar'), h`<button class="round love" data-do="favourite" data-id="${p.id}" aria-pressed="${p.favourite}" aria-label="Favorito">${icon('heart')}</button>${round('placeMenu', 'more', 'Mais')}`)}
-    <div class="pair">${[['visit', 'Já fui'], ['order', 'Já pedi']].map(([k, label]) => h`<button class="tick" data-do="tick" data-kind="${k}" aria-pressed="${c.done(p, k)}"><i>${icon('check')}</i>${label}</button>`)}</div>
+    <div class="pair">${[['visit', 'Já fui'], ['order', 'Já pedi']].map(([k, label]) => h`<button class="tick" data-do="tick" data-kind="${k}" aria-pressed="${c.done(p, k)}"><i>${icon('check')}</i>${label}</button>`)}</div>${marks(p)}
     <section class="card"><div class="line"><h3>Anotações</h3>${bow(32)}</div>${p.note && h`<p class="pre">${p.note}</p>`}
       ${Object.entries(c.TIPS).map(([k, t]) => { const some = p.tips.filter(x => x.kind === k); return some.length > 0 && h`<h4>${t.label}</h4>${some.map(x => h`<button class="jot" data-do="tip" data-tip="${x.id}">${icon(t.icon, k)}<span class="pre">${x.text}</span></button>`)}`; })}
       <div class="boxes">${Object.entries(c.TIPS).map(([k, t]) => h`<button data-do="tip" data-kind="${k}">${icon(t.icon, k)}<span>${t.label}</span></button>`)}</div></section>
     <section class="card">${p.photos.length > 0 && h`<div class="photos">${p.photos.map(n => photo(n, true))}</div>`}<button class="link" data-do="addPhotos">${icon('camera')}Adicionar fotos</button></section>
     <button class="main" data-do="record" data-id="${p.id}">${icon('plus')}Novo registro</button>${p.meals.length > 0 && record(p)}
-    ${(c.average(p, 'food') !== null || c.average(p, 'service') !== null) && h`<section class="card">${Object.entries(c.ASPECTS).map(([a, label]) => h`<h3>${label}</h3>${Object.keys(c.KINDS).map(k => bar(k, c.average(p, a, k)))}`)}</section>`}
-    <section class="card">${p.latitude !== null && h`<div id="small"></div>`}${p.address ? h`<p class="soft">${p.address}</p>` : h`<button class="link" data-do="editPlace">${icon('pin')}Adicionar endereço</button>`}
+    ${Object.keys(c.KINDS).some(k => c.meals(p, k).length > 1) && h`<section class="card"><h2>Média de todos os registros</h2>${Object.entries(c.ASPECTS).map(([a, label]) => h`<h3>${label}</h3>${Object.keys(c.KINDS).map(k => bar(k, c.average(p, a, k)))}`)}</section>`}
+    <section class="card">${p.latitude !== null && h`<div id="small" data-do="tab" data-tab="map"></div><button class="link" data-do="tab" data-tab="map">${icon('map')}Ver no mapa</button>`}${p.address ? h`<p class="soft">${p.address}</p>` : h`<button class="link" data-do="editPlace">${icon('pin')}Adicionar endereço</button>`}
       ${p.latitude !== null && h`<a class="link" target="_blank" rel="noopener" href="${c.directions(p)}">${icon('go')}Como chegar</a>`}
       <a class="link" target="_blank" rel="noopener" href="${c.googleMaps(p)}">${icon('star')}Fotos, horários e avaliações no Google</a>${site && h`<a class="link" target="_blank" rel="noopener" href="${site}">${icon('web')}Abrir o site</a>`}</section>`;
 }
@@ -133,8 +140,10 @@ function render() {
   for (const k of Object.keys(ui.scope)) ui.scope[k] = c.still(store.book, ui.scope[k]);
   if (lastKey) scrolls[lastKey] = scrollY;
   const p = ui.open && store.place(ui.open);
-  small?.remove(); small = null;
+  const spot = p && [p.id, p.latitude, p.longitude].join(), kept = small && small.spot === spot ? $('#small') : null;
+  if (!kept) { small?.map.remove(); small = null; }
   view.innerHTML = String(p ? placePage(p) : PAGES[ui.tab]());
+  if (kept) $('#small').replaceWith(kept);
   view.hidden = onMap;
   $('#mapPage').hidden = !onMap;
   $('#tabs').innerHTML = String(h`${Object.entries(TABS).map(([k, [label, name]]) => h`<button data-do="tab" data-tab="${k}" aria-current="${ui.tab === k ? 'page' : 'false'}">${icon(name)}${label}</button>`)}`);
@@ -143,7 +152,7 @@ function render() {
   fillPhotos(view);
   document.querySelectorAll('.chips').forEach(showChip);
   if (onMap) drawMap();
-  if (p && p.latitude !== null) mapCode().then(m => { const box = $('#small'); if (box && ui.open === p.id && !box.firstChild) small = m.small(box, p); }).catch(() => $('#small')?.remove());
+  if (p && p.latitude !== null && !kept) mapCode().then(m => { const box = $('#small'); if (box && ui.open === p.id && !box.firstChild) small = { spot, map: m.small(box, p) }; }).catch(() => $('#small')?.remove());
 }
 function showChip(box) { const on = $('[aria-pressed=true]', box); if (on) box.scrollLeft = on.offsetLeft - (box.clientWidth - on.clientWidth) / 2; }
 function fillPhotos(from) {
@@ -156,7 +165,7 @@ const mapCode = () => (mapCodeLoad ??= import('./map.js').catch(e => { mapCodeLo
 const mapPlaces = () => c.within(store.book, ui.scope.map).filter(p => p.latitude !== null && (!ui.mapKind || c.done(p, ui.mapKind)));
 let fitted;
 async function drawMap() {
-  $('#mapTop').innerHTML = String(h`${head('Mapa', '', h`${round('pin', 'pin', 'Colocar um pino')}${round('add', 'plus', 'Novo restaurante')}`)}${chips()}${segments('mapKind', ui.mapKind, KINDSEG)}`);
+  $('#mapTop').innerHTML = String(h`${head('Mapa', round('findOnMap', 'find', 'Achar um restaurante no mapa'), h`${round('pin', 'pin', 'Colocar um pino')}${round('add', 'plus', 'Novo restaurante')}`)}${chips()}${segments('mapKind', ui.mapKind, KINDSEG)}`);
   showChip($('#mapTop .chips'));
   const p = ui.picked && store.place(ui.picked);
   $('#mapPage').classList.toggle('pinning', ui.pinning);
@@ -164,11 +173,23 @@ async function drawMap() {
   try {
     const m = await mapCode();
     const places = mapPlaces(), main = c.cities(store.book)[0];
-    m.show(places);
+    m.show(places, p || null);
     await m.open($('#map'), id => { if (ui.pinning) return; ui.picked = id; if (ui.tab === 'map' && !ui.open) drawMap(); });
+    m.show(places, p || null);
     const key = JSON.stringify(ui.scope.map) + (store.book.places.length > 0);
-    if (fitted !== key) { fitted = key; m.fit(ui.scope.map ? places : places.filter(p => p.city === main)); }
+    if (ui.going) { ui.going = false; fitted = key; if (p) m.go(p); } else if (fitted !== key) { fitted = key; m.fit(ui.scope.map ? places : places.filter(p => p.city === main)); }
   } catch { say('O mapa precisa de internet na primeira vez.'); }
+}
+
+/** The map opens at the restaurant she has just been looking at, wherever it is. */
+function aim() {
+  const p = ui.focus && store.place(ui.focus);
+  ui.focus = null;
+  if (!p) return;
+  if (p.latitude === null) return say('Este restaurante ainda não tem lugar no mapa. Coloque o endereço em Editar.');
+  if (!c.within(store.book, ui.scope.map).includes(p)) ui.scope.map = null;
+  if (ui.mapKind && !c.done(p, ui.mapKind)) ui.mapKind = null;
+  Object.assign(ui, { picked: p.id, going: true, pinning: false });
 }
 
 // ---- Messages, questions and sheets
@@ -183,7 +204,7 @@ function dialog(cls, page) {
   d.className = cls;
   d.innerHTML = String(page);
   document.body.append(d);
-  d.addEventListener('close', () => d.remove());
+  d.addEventListener('close', () => { d.remove(); setTimeout(renew, 500); });
   d.showModal();
   return d;
 }
@@ -389,11 +410,12 @@ const locate = q => photon('api', { q, limit: 1 }).then(l => l[0] ?? null, () =>
 
 // ---- Help
 const help = () => sheet({ name: 'Como funciona', draw: () => h`
-  <section class="card"><h3>Anotar</h3><p>Toque em um restaurante e em <b>Novo registro</b>. Marque presencial, delivery ou os dois e dê os corações.</p><p>Em <b>Anotações</b>, guarde o que pedir e o que não pedir.</p></section>
-  <section class="card"><h3>Encontrar</h3><p>Toque no <b>coração</b> de um restaurante para guardar nos <b>Favoritos</b>.</p><p>Em <b>Lugares</b>, filtre por cidade, pasta ou tipo. O <b>Mapa</b> mostra os pinos, e <b>Comparar</b> mostra os melhores.</p><p>Para um lugar novo, toque em <b>+</b>. Se a busca não achar, adicione só pelo nome.</p></section>
+  <section class="card"><h3>Anotar</h3><p>Abra um restaurante e toque nos corações em <b>Sua nota</b>. Ela fica guardada na hora.</p><p>Para contar o que comeu, o preço e pôr fotos, toque em <b>Novo registro</b>.</p><p>Em <b>Anotações</b>, guarde o que pedir e o que não pedir.</p></section>
+  <section class="card"><h3>Encontrar</h3><p>Toque no <b>coração</b> de um restaurante para guardar nos <b>Favoritos</b>.</p><p>Em <b>Lugares</b>, filtre por cidade, pasta ou tipo. O <b>Mapa</b> abre no último restaurante que você olhou, e <b>Comparar</b> mostra os melhores.</p><p>Para um lugar novo, toque em <b>+</b>. Se a busca não achar, adicione só pelo nome.</p></section>
   <section class="card"><h3>Sem internet</h3><p>A lista, as notas e as fotos abrem sempre. Só a busca e as partes novas do mapa precisam de internet.</p></section>
   <section class="card"><div class="line"><h3>Backup</h3>${bow(32)}</div><p>Sua lista fica só neste celular. <b>Se você apagar o ícone, ela some.</b></p><p>Quando aparecer o aviso amarelo, toque em <b>Fazer agora</b>, <b>Guardar</b>, <b>Salvar em Arquivos</b> e <b>iCloud Drive</b>.</p></section>
-  <section class="card"><h3>Celular novo</h3><p>Abra este endereço no Safari e siga os passos da página. Depois toque em <b>Abrir meu backup</b>.</p><p class="pre pink">${location.origin + location.pathname}</p></section>` });
+  <section class="card"><h3>Celular novo</h3><p>Abra este endereço no Safari e siga os passos da página. Depois toque em <b>Abrir meu backup</b>.</p><p class="pre pink">${location.origin + location.pathname}</p></section>
+  <small class="hint">Versão ${RELEASE}. O app se atualiza sozinho.</small>` });
 
 // ---- Backup
 async function backup() {
@@ -428,7 +450,7 @@ function restore() {
 // ---- Moving around
 function openPlace(id) {
   if (ui.open !== id) history.pushState({ open: id }, '');
-  ui.open = id; render();
+  ui.open = ui.focus = id; render();
 }
 addEventListener('popstate', e => {
   // Going back while a page to write in is open closes that page, asking first when something was typed.
@@ -438,7 +460,8 @@ addEventListener('popstate', e => {
 });
 
 const acts = {
-  tab(b) { if (ui.open) { ui.open = null; history.replaceState(null, ''); } else if (ui.tab === b.dataset.tab) return scrollTo({ top: 0, behavior: 'smooth' }); ui.tab = b.dataset.tab; ui.pinning = false; render(); },
+  tab(b) { if (ui.open) { ui.open = null; history.replaceState(null, ''); } else if (ui.tab === b.dataset.tab) return scrollTo({ top: 0, behavior: 'smooth' }); ui.tab = b.dataset.tab; ui.pinning = false; if (ui.tab === 'map') aim(); render(); },
+  findOnMap() { pickSheet('Qual restaurante?', { pick: async id => { ui.focus = id; aim(); drawMap(); } }); },
   set(b) { ui[b.dataset.key] = b.dataset.value; if (b.dataset.key === 'mapKind') ui.picked = null; render(); },
   scope(b) { ui.scope[ui.tab] = JSON.parse(b.dataset.scope); ui.picked = null; render(); },
   open(b) { openPlace(b.dataset.id); }, back() { history.back(); }, add: addSheet, backup, restore,
@@ -474,6 +497,16 @@ const acts = {
     pickSheet('Qual restaurante?', { pick: async id => { setTimeout(() => recordSheet(store.place(id))); } });
   },
   meal(b) { const p = store.place(b.dataset.id); recordSheet(p, p.meals.find(m => m.id === b.dataset.meal)); },
+  mark(b) {
+    const { kind, aspect } = b.dataset, n = Number(b.dataset.n);
+    change(store.edit(ui.open, p => {
+      let [m] = c.meals(p, kind);
+      if (!m) p.meals.push(m = c.makeMeal({ kind }));
+      m[aspect] = m[aspect] === n ? null : n;
+      // A mark given by mistake and taken back leaves nothing behind.
+      if (c.isBlank(m)) p.meals = p.meals.filter(x => x !== m);
+    }));
+  },
   async favourite(b) {
     const { id } = b.dataset;
     if (!(await store.edit(id, p => { p.favourite = !p.favourite; }).then(() => true, failed))) return;
@@ -525,20 +558,45 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-do]'
 document.addEventListener('input', e => { if (e.target.id === 'query') { ui.query = e.target.value; $('#rows').innerHTML = String(rows()); } });
 // The search key puts the keyboard away.
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.type === 'search') e.target.blur(); });
+// ---- New versions
+// The phone keeps the app asleep for days, so waiting for it to be closed would take forever.
+// A new version comes in by itself when nothing is being written, and opens at the same place.
+let worker, renewing = false;
+async function renew() {
+  if (!worker?.waiting || renewing || document.hidden || ui.pinning || document.querySelector('dialog') || document.activeElement?.matches('input, textarea')) return;
+  renewing = true;
+  await store.settled();
+  sessionStorage.setItem('was', JSON.stringify({ tab: ui.tab, open: ui.open, y: scrollY }));
+  worker.waiting?.postMessage('go');
+}
+async function look() { try { await worker?.update(); } catch { /* no internet */ } renew(); }
+navigator.serviceWorker?.addEventListener('controllerchange', () => { if (renewing) location.reload(); });
+navigator.serviceWorker?.register('sw.js', { updateViaCache: 'none' }).then(found => {
+  worker = found;
+  worker.addEventListener('updatefound', () => { const fresh = worker.installing; fresh?.addEventListener('statechange', () => { if (fresh.state === 'installed') renew(); }); });
+  renew();
+}).catch(console.error);
+
 const greet = () => { const el = $('#hello'); if (el) el.textContent = `${c.hello()}, Kitty!`; };
-setInterval(greet, 20000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) greet(); });
+setInterval(() => { greet(); renew(); }, 20000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { greet(); look(); } });
 
 // ---- Start
 // In Safari the phone erases what is not used for a week. On the Home Screen it stays, so she only writes there.
 const phone = /iPhone|iPad|iPod/.test(navigator.userAgent), installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 history.replaceState(null, '');
-navigator.serviceWorker?.register('sw.js', { updateViaCache: 'none' }).catch(console.error);
 if (phone && !installed && !location.search.includes('aqui')) {
   $('#tabs').hidden = true;
   $('#view').innerHTML = String(h`<div class="install"><img src="icons/192.png" alt="" width="112" height="112"><h1>Kitty’s Dinner</h1><p>Coloque o app na sua tela de início:</p>
     <ol><li>Toque em <b>Compartilhar</b> (o quadrado com a seta). Se não aparecer, toque antes nos <b>três pontinhos</b>.</li><li>Escolha <b>Adicionar à Tela de Início</b>. Se não aparecer, toque em <b>Ver Mais</b>.</li><li>Deixe <b>Abrir como App da Web</b> ligado e toque em <b>Adicionar</b>.</li><li>Abra pelo ícone novo.</li></ol>${bow(90)}</div>`);
-} else store.open().then(render, error => {
+} else store.open().then(() => {
+  let was = null;
+  try { was = JSON.parse(sessionStorage.getItem('was')); sessionStorage.removeItem('was'); } catch { /* a fresh start */ }
+  if (!was) return render();
+  ui.tab = was.tab;
+  if (was.open && store.place(was.open)) { ui.open = was.open; history.pushState({ open: was.open }, ''); }
+  render(); scrollTo(0, was.y); say('App atualizado!');
+}).catch(error => {
   console.error(error);
   $('#view').innerHTML = String(h`<div class="install">${bow(90)}<h1>Não consegui abrir a lista</h1><p>Feche o app e abra de novo. Nada foi apagado.</p></div>`);
 });

@@ -53,6 +53,7 @@ export const average = (place, aspect, kind) =>
 export const score = v => (v === null ? '–' : v.toFixed(1).replace('.', ','));
 export const has = (place, kind) => place.meals.some(m => m.kind === kind);
 export const done = (place, kind) => (kind === 'visit' ? place.went : place.ordered) || has(place, kind);
+export const isBlank = m => m.food === null && m.service === null && !m.dishes && !m.note && m.price === null && !m.photos.length;
 export const isNew = place => !done(place, 'visit') && !done(place, 'order');
 export const lastMeal = place => Math.max(-Infinity, ...place.meals.map(m => m.date));
 export const allPhotos = place => [...place.photos, ...place.meals.flatMap(m => m.photos)];

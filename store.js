@@ -57,6 +57,8 @@ export function commit(change, photos = new Map()) {
   queue = job.catch(() => {});
   return job;
 }
+/** Resolves when everything asked so far has been written. */
+export const settled = () => queue;
 export const place = id => book.places.find(p => p.id === id);
 export const edit = (id, change, photos) => commit(b => { const p = b.places.find(x => x.id === id); if (p) change(p); }, photos);
 
