@@ -106,7 +106,8 @@ export async function backup() {
     first = false;
   }
   parts.push('}}');
-  return new File(parts, 'Backup da Kitty.json', { type: 'application/json' });
+  const day = new Date().toLocaleDateString('sv');
+  return new File(parts, `Backup da Kitty ${day}.json`, { type: 'application/json' });
 }
 export async function read(file) {
   const found = JSON.parse(await file.text());

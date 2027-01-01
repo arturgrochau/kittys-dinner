@@ -76,11 +76,12 @@ function rows() {
 const PAGES = {
   places() {
     const { places } = store.book, count = places.reduce((n, p) => n + p.meals.length, 0), last = Number(saved('backup') ?? 0);
-    const late = count > 0 && Date.now() - last > 30 * 864e5;
+    // Only when something changed since the last copy, and at most once a week.
+    const days = Math.floor((Date.now() - last) / 864e5), late = places.length > 0 && (!last || (saved('changed') === 'yes' && days >= 7));
     return h`${head('Kitty’s Dinner', '', h`${round('menu', 'more', 'Mais')}${round('add', 'plus', 'Novo restaurante')}`)}
       <input class="search" type="search" id="query" placeholder="Restaurante, prato ou bairro" value="${ui.query}" autocomplete="off" enterkeyhint="search">
       <div class="hello">${bow(60)}<div><b id="hello">${c.hello()}, Kitty!</b><small>${count ? `${count} ${count === 1 ? 'registro' : 'registros'} em ${places.filter(p => p.meals.length).length} de ${places.length} lugares` : 'Onde a princesa vai comer hoje?'}</small></div></div>
-      ${late && h`<button class="notice" data-do="backup">${last ? 'Faz um mês do último backup.' : 'Você ainda não fez um backup.'} <b>Fazer agora</b></button>`}
+      ${late && h`<button class="notice" data-do="backup">${last ? `Tem novidade sem cópia. O último backup foi há ${days} dias.` : 'Você ainda não fez um backup.'} <b>Fazer agora</b></button>`}
       ${chips(true)}${segments('show', ui.show, { all: 'Tudo', visit: 'Presencial', order: 'Delivery', new: 'A marcar' })}<div id="rows">${rows()}</div>`;
   },
   map: () => '',
@@ -173,7 +174,7 @@ let hush;
 function say(words) { const t = $('#toast'); t.textContent = words; t.classList.add('on'); if (t.showPopover) { t.popover = 'manual'; t.hidePopover(); t.showPopover(); } clearTimeout(hush); hush = setTimeout(() => { t.classList.remove('on'); t.hidePopover?.(); }, 4000); }
 const failed = error => { console.error(error); say('Não foi salvo. Veja se o iPhone tem espaço livre e tente de novo.'); return false; };
 /** Runs a change, shows it, and tells whether it was saved. */
-const change = job => job.then(() => { render(); return true; }, failed);
+const change = job => job.then(() => { keep('changed', 'yes'); render(); return true; }, failed);
 
 function dialog(cls, page) {
   const d = document.createElement('dialog');
@@ -383,6 +384,14 @@ function searchMap(q) {
 }
 const locate = q => photon('api', { q, limit: 1 }).then(l => l[0] ?? null, () => null);
 
+// ---- Help
+const help = () => sheet({ name: 'Como funciona', draw: () => h`
+  <section class="card"><h3>Anotar</h3><p>Toque em um restaurante e em <b>Novo registro</b>. Marque presencial, delivery ou os dois e dê os corações.</p><p>Em <b>Anotações</b>, guarde o que pedir e o que não pedir.</p></section>
+  <section class="card"><h3>Encontrar</h3><p>Em <b>Lugares</b>, filtre por cidade, pasta ou tipo. O <b>Mapa</b> mostra os pinos, e <b>Comparar</b> mostra os melhores.</p><p>Para um lugar novo, toque em <b>+</b>. Se a busca não achar, adicione só pelo nome.</p></section>
+  <section class="card"><h3>Sem internet</h3><p>A lista, as notas e as fotos abrem sempre. Só a busca e as partes novas do mapa precisam de internet.</p></section>
+  <section class="card"><div class="line"><h3>Backup</h3>${bow(32)}</div><p>Sua lista fica só neste celular. <b>Se você apagar o ícone, ela some.</b></p><p>Quando aparecer o aviso amarelo, toque em <b>Fazer agora</b>, <b>Guardar</b>, <b>Salvar em Arquivos</b> e <b>iCloud Drive</b>.</p></section>
+  <section class="card"><h3>Celular novo</h3><p>Abra este endereço no Safari e siga os passos da página. Depois toque em <b>Abrir meu backup</b>.</p><p class="pre pink">${location.origin + location.pathname}</p></section>` });
+
 // ---- Backup
 async function backup() {
   const file = await store.backup().catch(() => null);
@@ -392,10 +401,10 @@ async function backup() {
     try {
       if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
       else { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
-      keep('backup', Date.now()); render();
+      keep('backup', Date.now()); keep('changed', 'no'); render(); say('Backup guardado!');
     } catch (e) { if (e.name !== 'AbortError') say('Não consegui guardar o arquivo.'); }
   };
-  const d = dialog('ask', h`<h3>Backup pronto</h3><p>Toque em Guardar e escolha Salvar em Arquivos. Ele tem a lista, as notas e as fotos.</p><button value="go">Guardar</button><button value="" class="plain">Agora não</button>`);
+  const d = dialog('ask', h`<h3>Backup pronto</h3><p>Toque em <b>Guardar</b>, depois em <b>Salvar em Arquivos</b>, e escolha <b>iCloud Drive</b>. Vai tudo junto: lista, notas e fotos.</p><button value="go">Guardar</button><button value="" class="plain">Agora não</button>`);
   d.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.value) go(); d.close(); });
 }
 function restore() {
@@ -426,7 +435,8 @@ const acts = {
   scope(b) { ui.scope[ui.tab] = JSON.parse(b.dataset.scope); ui.picked = null; render(); },
   open(b) { openPlace(b.dataset.id); }, back() { history.back(); }, add: addSheet, backup, restore,
   async menu() {
-    const a = await choose('Mais', null, { backup: 'Fazer backup', restore: 'Abrir um backup', order: `Ordenar: ${ORDERS[ui.order]}`, city: ui.byCity ? 'Não separar por cidade' : 'Separar por cidade' });
+    const a = await choose('Mais', null, { help: 'Como funciona', backup: 'Fazer backup', restore: 'Abrir um backup', order: `Ordenar: ${ORDERS[ui.order]}`, city: ui.byCity ? 'Não separar por cidade' : 'Separar por cidade' });
+    if (a === 'help') help();
     if (a === 'backup') backup();
     if (a === 'restore') restore();
     if (a === 'city') { ui.byCity = !ui.byCity; keep('byCity', ui.byCity ? 'yes' : 'no'); render(); }
