@@ -1,6 +1,6 @@
 // Keeps the whole app on the phone, so it opens without internet.
 // publish.sh changes VERSION with the files. The new ones come in the background and wait until the app asks for them.
-const VERSION = 'bccb786b69';
+const VERSION = '015fe32002';
 const SHELL = 'shell-' + VERSION, TILES = 'tiles';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'store.js', 'map.js', 'manifest.webmanifest', 'icons/180.png', 'icons/192.png',
   'icons/512.png', 'vendor/maplibre-gl.css', 'vendor/maplibre-gl.mjs', 'vendor/maplibre-gl-worker.mjs'];

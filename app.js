@@ -26,7 +26,7 @@ const paths = {
 const icon = (name, cls = '') => new Page(`<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${paths[name]}</svg>`);
 const bow = width => new Page(`<svg class="bow" width="${width}" viewBox="0 0 100 80" aria-hidden="true"><g fill="#f59ac1"><path d="M48 35C44 51 41 67 35 78L28 69 17 72C27 61 38 48 46 32z"/><path d="M52 35C56 51 59 67 65 78L72 69 83 72C73 61 62 48 54 32z"/><path d="M50 30C40 14 20 0 8 4-3 8-3 50 8 54 20 59 40 46 50 30z"/><path d="M50 30C60 14 80 0 92 4 103 8 103 50 92 54 80 59 60 46 50 30z"/></g><rect x="42" y="20" width="16" height="22" rx="7" fill="#c93a7e"/></svg>`);
 
-const RELEASE = '01/01/2027 13:05';
+const RELEASE = '01/01/2027 13:06';
 
 // ---- What is on the screen
 const saved = key => { try { return localStorage.getItem(key); } catch { return null; } };
